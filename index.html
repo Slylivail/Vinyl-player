@@ -839,12 +839,17 @@
       document.getElementById("refreshPlaylistsBtn").style.display = "none";
       document.getElementById("backPlaylistsBtn").style.display = "inline-block";
       tracksGrid.style.display = "grid";
-      tracksGrid.innerHTML = "<p style='color:var(--muted);font-size:0.8rem;grid-column:1/-1;'>Chargement des pochettes...</p>";
+      tracksGrid.innerHTML = "";
 
-      const resp = await spotifyFetch(`/playlists/${encodeURIComponent(playlist.id)}/tracks?limit=60`);
+      let resp = await spotifyFetch(`/playlists/${encodeURIComponent(playlist.id)}/items?limit=60`);
       if (!resp?.ok) {
-        const reason = resp?.data?.error?.message || `Code ${resp?.status || "inconnu"}`;
-        tracksGrid.innerHTML = `<p style='color:var(--muted);font-size:0.8rem;grid-column:1/-1;'>Impossible de lire les titres (${reason}).</p>`;
+        resp = await spotifyFetch(`/playlists/${encodeURIComponent(playlist.id)}/tracks?limit=60`);
+      }
+
+      if (!resp?.ok) {
+        tracksGrid.style.display = "none";
+        document.getElementById("status").textContent =
+          `Playlist « ${playlist.name} » lancée (liste des titres restreinte par l'API Spotify en mode dev).`;
         return;
       }
 
@@ -852,10 +857,9 @@
         .map((entry) => entry?.track || entry?.item)
         .filter((track) => track && track.uri && track.type !== "episode");
 
-      tracksGrid.innerHTML = "";
-
       if (!items.length) {
-        tracksGrid.innerHTML = "<p style='color:var(--muted);font-size:0.8rem;grid-column:1/-1;'>Aucun morceau lisible dans cette playlist.</p>";
+        tracksGrid.style.display = "none";
+        document.getElementById("status").textContent = `Playlist « ${playlist.name} » en lecture.`;
         return;
       }
 
@@ -901,7 +905,6 @@
           <div class="playlist-name">${pl.name}</div>
         `;
         card.addEventListener("click", async () => {
-          openPlaylistTracks(pl);
           const deviceId = await ensureActiveDevice();
           if (deviceId) {
             await startSpotifyPlayback(
@@ -910,6 +913,7 @@
               `Lecture : ${pl.name}`
             );
           }
+          openPlaylistTracks(pl);
         });
         grid.appendChild(card);
       });
