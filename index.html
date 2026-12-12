@@ -337,7 +337,6 @@
       color: #f8dfa8;
     }
 
-    /* Panneau Playlists & Grille Pochettes */
     .playlists-panel {
       width: 100%;
       max-width: 420px;
@@ -412,7 +411,6 @@
       overflow: hidden;
     }
 
-    /* Grille de pochettes d'album pour les musiques */
     .tracks-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -591,7 +589,6 @@
       return `${min}:${sec}`;
     }
 
-    // Extraction des couleurs de la pochette pour le fond dynamique
     function applyCoverAmbientColor(imageUrl) {
       if (!imageUrl || imageUrl === lastCoverUrl) return;
       lastCoverUrl = imageUrl;
@@ -726,20 +723,58 @@
 
     async function ensureActiveDevice() {
       const data = await spotifyFetch("/me/player/devices");
-      const devices = data?.devices || [];
+      if (!data) return null;
+
+      const devices = data.devices || [];
       if (!devices.length) {
-        document.getElementById("status").textContent =
-          "Ouvre l'appli Spotify une seconde sur ton téléphone pour réveiller le lecteur, puis réessaie.";
+        document.getElementById("status").innerHTML =
+          'Aucun appareil Spotify détecté. <a href="spotify://" style="color:#1db954;font-weight:700;">Ouvrir Spotify</a> puis reviens ici.';
         return null;
       }
-      const active = devices.find((d) => d.is_active) || devices[0];
+
+      const active = devices.find((d) => d.is_active) || devices.find((d) => !d.is_restricted) || devices[0];
+      if (!active) {
+        document.getElementById("status").textContent =
+          "Appareil Spotify restreint : ouvre l'appli Spotify sur le téléphone et lance une lecture.";
+        return null;
+      }
+
       if (!active.is_active) {
         await spotifyFetch("/me/player", {
           method: "PUT",
           body: JSON.stringify({ device_ids: [active.id], play: false })
         });
+        await new Promise((r) => setTimeout(r, 300));
       }
       return active.id;
+    }
+
+    async function startSpotifyPlayback(deviceId, bodyPayload, labelText) {
+      const res = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${deviceId}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(bodyPayload)
+      });
+
+      if (res.status === 204 || res.ok) {
+        document.getElementById("status").textContent = labelText;
+        setTimeout(syncPlaybackState, 450);
+        return;
+      }
+
+      let errMsg = `Erreur Spotify (${res.status})`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.error?.message) errMsg = errJson.error.message;
+        if (errJson?.error?.reason === "PREMIUM_REQUIRED") {
+          errMsg = "Spotify Premium requis pour lancer une playlist à distance.";
+        }
+      } catch (_) {}
+
+      document.getElementById("status").textContent = errMsg;
     }
 
     async function syncPlaybackState() {
@@ -836,16 +871,12 @@
         tile.addEventListener("click", async () => {
           const deviceId = await ensureActiveDevice();
           if (!deviceId) return;
-          await spotifyFetch(`/me/player/play?device_id=${deviceId}`, {
-            method: "PUT",
-            body: JSON.stringify({
-              context_uri: playlist.uri,
-              offset: { uri: track.uri }
-            })
-          });
+          await startSpotifyPlayback(
+            deviceId,
+            { context_uri: playlist.uri, offset: { uri: track.uri } },
+            `Lecture : ${track.name}`
+          );
           if (coverUrl) applyCoverAmbientColor(coverUrl);
-          document.getElementById("status").textContent = `Lecture : ${track.name}`;
-          setTimeout(syncPlaybackState, 450);
         });
         tracksGrid.appendChild(tile);
       });
@@ -869,7 +900,17 @@
           <img src="${coverUrl}" alt="" />
           <div class="playlist-name">${pl.name}</div>
         `;
-        card.addEventListener("click", () => openPlaylistTracks(pl));
+        card.addEventListener("click", async () => {
+          const deviceId = await ensureActiveDevice();
+          if (deviceId) {
+            await startSpotifyPlayback(
+              deviceId,
+              { context_uri: pl.uri },
+              `Lecture : ${pl.name}`
+            );
+          }
+          openPlaylistTracks(pl);
+        });
         grid.appendChild(card);
       });
     }
