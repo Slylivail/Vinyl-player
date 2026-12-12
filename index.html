@@ -91,8 +91,8 @@
 
     .platter-stage {
       position: relative;
-      width: 280px;
-      height: 280px;
+      width: 286px;
+      height: 286px;
       margin: 4px auto 18px;
       display: flex;
       align-items: center;
@@ -167,47 +167,62 @@
       box-shadow: 0 2px 4px rgba(0,0,0,0.8);
     }
 
-    .tonearm-base {
+    /* Ensemble bras de lecture en S type SL-1200 */
+    .tonearm-assembly {
+      position: absolute;
+      top: -6px;
+      right: -14px;
+      width: 170px;
+      height: 225px;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    .tonearm-mount {
       position: absolute;
       top: 10px;
-      right: 6px;
-      width: 44px;
-      height: 44px;
+      right: 12px;
+      width: 58px;
+      height: 58px;
       border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #52525b, #18181b);
-      border: 2px solid #71717a;
-      box-shadow: 0 6px 14px rgba(0,0,0,0.7);
-      z-index: 4;
+      background: radial-gradient(circle at 32% 32%, #3f3f46, #121214 75%);
+      border: 2px solid rgba(212, 163, 89, 0.45);
+      box-shadow:
+        0 8px 18px rgba(0,0,0,0.8),
+        inset 0 2px 4px rgba(255,255,255,0.18);
     }
 
-    .tonearm {
-      position: absolute;
-      top: 29px;
-      right: 25px;
-      width: 118px;
-      height: 6px;
-      background: linear-gradient(180deg, #f4f4f5, #71717a);
-      border-radius: 99px;
-      transform-origin: 114px 3px;
-      transform: rotate(-34deg);
-      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-      box-shadow: 0 6px 12px rgba(0,0,0,0.65);
-      z-index: 5;
-    }
-
-    .tonearm::before {
+    .tonearm-mount::after {
       content: "";
       position: absolute;
-      left: -10px;
-      top: -4px;
-      width: 22px;
-      height: 14px;
-      border-radius: 4px;
-      background: linear-gradient(135deg, #d4a359, #785522);
-      transform: rotate(-18deg);
+      inset: 9px;
+      border-radius: 50%;
+      background: conic-gradient(from 45deg, #d4d4d8, #52525b, #e4e4e7, #3f3f46, #d4d4d8);
+      box-shadow: inset 0 1px 3px rgba(0,0,0,0.7);
     }
 
-    .tonearm.playing { transform: rotate(9deg); }
+    .tonearm-pivot {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      /* Le pivot exact correspond au centre du support (.tonearm-mount) */
+      transform-origin: 129px 39px;
+      transform: rotate(-23deg);
+      transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+      filter: drop-shadow(0 8px 10px rgba(0,0,0,0.7));
+    }
+
+    .tonearm-pivot.playing {
+      transform: rotate(11deg);
+    }
+
+    .tonearm-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
 
     .track-info {
       text-align: center;
@@ -501,8 +516,72 @@
           <div class="spindle"></div>
         </div>
       </div>
-      <div class="tonearm-base"></div>
-      <div id="tonearm" class="tonearm"></div>
+
+      <!-- Bras de lecture courbé en S avec contrepoids et porte-cellule -->
+      <div class="tonearm-assembly">
+        <div class="tonearm-mount"></div>
+        <div id="tonearm" class="tonearm-pivot">
+          <svg class="tonearm-svg" viewBox="0 0 170 225" fill="none">
+            <defs>
+              <linearGradient id="chromeTube" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#71717a" />
+                <stop offset="35%" stop-color="#f4f4f5" />
+                <stop offset="65%" stop-color="#a1a1aa" />
+                <stop offset="100%" stop-color="#e4e4e7" />
+              </linearGradient>
+              <linearGradient id="goldAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#f3d098" />
+                <stop offset="50%" stop-color="#d4a359" />
+                <stop offset="100%" stop-color="#8c6223" />
+              </linearGradient>
+              <linearGradient id="counterweightGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#27272a" />
+                <stop offset="50%" stop-color="#71717a" />
+                <stop offset="100%" stop-color="#18181b" />
+              </linearGradient>
+            </defs>
+
+            <!-- Tige arrière du contrepoids -->
+            <line x1="129" y1="39" x2="136" y2="10" stroke="url(#chromeTube)" stroke-width="5" stroke-linecap="round" />
+            <!-- Cylindre du contrepoids -->
+            <g transform="rotate(15 134 16)">
+              <rect x="122" y="7" width="24" height="17" rx="3" fill="url(#counterweightGrad)" stroke="#a1a1aa" stroke-width="1" />
+              <line x1="122" y1="12" x2="146" y2="12" stroke="#d4a359" stroke-width="1.2" />
+            </g>
+
+            <!-- Tube principal en S -->
+            <path
+              d="M 129 39 L 122 86 C 120 105, 134 118, 129 138 C 124 156, 108 164, 102 178"
+              stroke="url(#chromeTube)"
+              stroke-width="6.5"
+              stroke-linecap="round"
+            />
+            <!-- Reflet fin sur le tube -->
+            <path
+              d="M 128 40 L 121 86 C 119 105, 133 118, 128 138 C 123 156, 107 164, 101 178"
+              stroke="rgba(255,255,255,0.55)"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
+
+            <!-- Cardan central (pivot) -->
+            <circle cx="129" cy="39" r="14" fill="#18181b" stroke="url(#chromeTube)" stroke-width="2.5" />
+            <circle cx="129" cy="39" r="7" fill="url(#goldAccent)" />
+            <circle cx="129" cy="39" r="2.5" fill="#18181b" />
+
+            <!-- Bague de serrage dorée avant le porte-cellule -->
+            <g transform="rotate(24 102 178)">
+              <rect x="97" y="172" width="10" height="8" rx="1.5" fill="url(#goldAccent)" />
+              <!-- Porte-cellule (headshell) -->
+              <path d="M 96 180 L 108 180 L 106 202 L 98 202 Z" fill="#18181b" stroke="#52525b" stroke-width="1.2" />
+              <!-- Arceau de manipulation du porte-cellule -->
+              <path d="M 108 184 C 116 184, 117 194, 108 195" stroke="url(#chromeTube)" stroke-width="2" fill="none" stroke-linecap="round" />
+              <!-- Pointe de lecture (cellule) -->
+              <rect x="99" y="201" width="6" height="5" rx="1" fill="url(#goldAccent)" />
+            </g>
+          </svg>
+        </div>
+      </div>
     </div>
 
     <div class="track-info">
@@ -848,8 +927,7 @@
 
       if (!resp?.ok) {
         tracksGrid.style.display = "none";
-        document.getElementById("status").textContent =
-          `Playlist « ${playlist.name} » lancée (liste des titres restreinte par l'API Spotify en mode dev).`;
+        document.getElementById("status").textContent = `Playlist « ${playlist.name} » en lecture.`;
         return;
       }
 
