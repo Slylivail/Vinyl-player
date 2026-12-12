@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vinyl Player — Spotify</title>
+  <style>
+    :root {
+      --bg: #111215;
+      --panel: #1a1c21;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #1db954;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at top, #1e2128, var(--bg));
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      gap: 18px;
+    }
+    .deck {
+      width: 100%;
+      max-width: 390px;
+      background: var(--panel);
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .turntable {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      margin: 8px auto 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .vinyl {
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background:
+        repeating-radial-gradient(
+          circle at center,
+          #141414 0px,
+          #141414 2px,
+          #252525 3px,
+          #141414 4px
+        );
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: spin 7s linear infinite;
+      animation-play-state: paused;
+    }
+    .vinyl.playing {
+      animation-play-state: running;
+    }
+    .cover {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: #2c2f36;
+      border: 3px solid #0e0e0e;
+    }
+    .tonearm {
+      position: absolute;
+      top: 4px;
+      right: 12px;
+      width: 96px;
+      height: 8px;
+      background: linear-gradient(90deg, #d1d5db, #6b7280);
+      border-radius: 999px;
+      transform-origin: 88px 4px;
+      transform: rotate(-28deg);
+      transition: transform 0.45s ease;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+    }
+    .tonearm.playing {
+      transform: rotate(6deg);
+    }
+    .meta {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .track {
+      font-size: 1.15rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .artist {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-top: 4px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 10px 15px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #2a2e37;
+      color: var(--text);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #08130c;
+      padding: 11px 20px;
+    }
+    button.secondary {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+    .options {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      border-top: 1px solid rgba(255,255,255,0.07);
+      padding-top: 14px;
+    }
+    .status {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+      max-width: 390px;
+      line-height: 1.4;
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck">
+    <div class="turntable">
+      <div id="vinyl" class="vinyl">
+        <img id="cover" class="cover" alt="Pochette" />
+      </div>
+      <div id="tonearm" class="tonearm"></div>
+    </div>
+
+    <div class="meta">
+      <div id="trackTitle" class="track">Déconnecté</div>
+      <div id="trackArtist" class="artist">Connecte ton compte Spotify</div>
+    </div>
+
+    <div class="controls">
+      <button id="loginBtn" class="primary">Connexion Spotify</button>
+      <button id="switchAccountBtn" class="secondary">Changer de compte</button>
+      <button id="prevBtn" disabled>Préc.</button>
+      <button id="playBtn" class="primary" disabled>Lecture / Pause</button>
+      <button id="nextBtn" disabled>Suiv.</button>
+    </div>
+
+    <div class="options">
+      <label>
+        <input type="checkbox" id="crackleToggle" />
+        Crépitement vinyle
+      </label>
+      <span id="sdkState">SDK : inactif</span>
+    </div>
+  </div>
+
+  <p id="status" class="status">
+    Astuce tous les 3 mois : ajoute ton nouvel e-mail dans Users and Access sur le Spotify Developer Dashboard, puis clique sur « Changer de compte ».
+  </p>
+
+  <script src="https://sdk.scdn.co/spotify-player.js"></script>
+  <script>
+    const CLIENT_ID = "TON_CLIENT_ID_SPOTIFY";
+    const REDIRECT_URI = "TON_REDIRECT_URI";
+    const SCOPES = [
+      "streaming",
+      "user-read-email",
+      "user-read-private",
+      "user-read-playback-state",
+      "user-modify-playback-state"
+    ].join(" ");
+
+    let accessToken = null;
+    let player = null;
+    let deviceId = null;
+
+    function generateRandomString(length) {
+      const possible = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+      const values = crypto.getRandomValues(new Uint8Array(length));
+      return Array.from(values, (x) => possible[x % possible.length]).join("");
+    }
+
+    async function sha256(plain) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(plain);
+      return window.crypto.subtle.digest("SHA-256", data);
+    }
+
+    function base64urlencode(input) {
+      return btoa(String.fromCharCode(...new Uint8Array(input)))
+        .replace(/=/g, "")
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_");
+    }
+
+    async function redirectToSpotifyAuth() {
+      const verifier = generateRandomString(64);
+      const challenge = base64urlencode(await sha256(verifier));
+      localStorage.setItem("spotify_code_verifier", verifier);
+
+      const params = new URLSearchParams({
+        response_type: "code",
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        code_challenge_method: "S256",
+        code_challenge: challenge,
+        redirect_uri: REDIRECT_URI
+      });
+
+      window.location = `https://accounts.spotify.com/authorize?${params.toString()}`;
+    }
+
+    function resetSessionAndReconnect() {
+      if (player) {
+        try { player.disconnect(); } catch (_) {}
+        player = null;
+      }
+      accessToken = null;
+      deviceId = null;
+      localStorage.removeItem("spotify_code_verifier");
+      ["prevBtn", "playBtn", "nextBtn"].forEach((id) => {
+        document.getElementById(id).disabled = true;
+      });
+      document.getElementById("vinyl").classList.remove("playing");
+      document.getElementById("tonearm").classList.remove("playing");
+      document.getElementById("trackTitle").textContent = "Changement de compte...";
+      document.getElementById("trackArtist").textContent = "Redirection vers Spotify";
+      document.getElementById("sdkState").textContent = "SDK : réinitialisé";
+      redirectToSpotifyAuth();
+    }
+
+    async function exchangeCodeForToken(code) {
+      const verifier = localStorage.getItem("spotify_code_verifier");
+      const res = await fetch("https://accounts.spotify.com/api/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: CLIENT_ID,
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: REDIRECT_URI,
+          code_verifier: verifier
+        })
+      });
+      const data = await res.json();
+      if (data.access_token) {
+        accessToken = data.access_token;
+        window.history.replaceState({}, document.title, window.location.pathname);
+        initSpotifyPlayer();
+      } else {
+        document.getElementById("status").textContent =
+          "Échec de connexion : vérifie que le compte est bien autorisé dans Users and Access.";
+      }
+    }
+
+    let audioCtx = null;
+    let crackleNode = null;
+
+    function setCrackle(enabled) {
+      if (!enabled) {
+        if (crackleNode) { crackleNode.disconnect(); crackleNode = null; }
+        return;
+      }
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const bufferSize = audioCtx.sampleRate * 2;
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const output = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        output[i] = Math.random() > 0.9965 ? (Math.random() * 2 - 1) * 0.12 : 0;
+      }
+      crackleNode = audioCtx.createBufferSource();
+      crackleNode.buffer = buffer;
+      crackleNode.loop = true;
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.25;
+      crackleNode.connect(gain);
+      gain.connect(audioCtx.destination);
+      crackleNode.start();
+    }
+
+    document.getElementById("crackleToggle").addEventListener("change", (e) => {
+      setCrackle(e.target.checked);
+    });
+
+    window.onSpotifyWebPlaybackSDKReady = () => {
+      document.getElementById("sdkState").textContent = "SDK : prêt";
+      if (accessToken) initSpotifyPlayer();
+    };
+
+    function initSpotifyPlayer() {
+      if (!window.Spotify || !accessToken) return;
+
+      player = new window.Spotify.Player({
+        name: "iPhone Vinyl Deck",
+        getOAuthToken: (cb) => cb(accessToken),
+        volume: 0.7
+      });
+
+      player.addListener("ready", ({ device_id }) => {
+        deviceId = device_id;
+        document.getElementById("sdkState").textContent = "SDK : connecté";
+        document.getElementById("status").textContent =
+          "Appareil « iPhone Vinyl Deck » prêt dans Spotify Connect.";
+        ["prevBtn", "playBtn", "nextBtn"].forEach((id) => {
+          document.getElementById(id).disabled = false;
+        });
+      });
+
+      player.addListener("player_state_changed", (state) => {
+        if (!state) return;
+        const track = state.track_window.current_track;
+        const isPlaying = !state.paused;
+
+        document.getElementById("trackTitle").textContent = track.name;
+        document.getElementById("trackArtist").textContent =
+          track.artists.map((a) => a.name).join(", ");
+        if (track.album.images[0]) {
+          document.getElementById("cover").src = track.album.images[0].url;
+        }
+
+        document.getElementById("vinyl").classList.toggle("playing", isPlaying);
+        document.getElementById("tonearm").classList.toggle("playing", isPlaying);
+      });
+
+      player.connect();
+    }
+
+    document.getElementById("loginBtn").addEventListener("click", redirectToSpotifyAuth);
+    document.getElementById("switchAccountBtn").addEventListener("click", resetSessionAndReconnect);
+    document.getElementById("playBtn").addEventListener("click", () => player && player.togglePlay());
+    document.getElementById("nextBtn").addEventListener("click", () => player && player.nextTrack());
+    document.getElementById("prevBtn").addEventListener("click", () => player && player.previousTrack());
+
+    const code = new URLSearchParams(window.location.search).get("code");
+    if (code) {
+      exchangeCodeForToken(code);
+    }
+  </script>
+</body>
+</html>
