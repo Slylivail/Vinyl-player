@@ -18,6 +18,7 @@
       --text: #f5f3ef;
       --muted: #a19a90;
       --accent: #1db954;
+      --spin-duration: 6.5s;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -63,7 +64,7 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 14px;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       color: var(--muted);
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -75,6 +76,23 @@
       gap: 7px;
       font-weight: 700;
       color: var(--gold);
+    }
+
+    .top-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bpm-pill {
+      background: rgba(212, 163, 89, 0.14);
+      border: 1px solid rgba(212, 163, 89, 0.3);
+      color: #f3d098;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 0.68rem;
+      font-weight: 700;
     }
 
     .led {
@@ -131,13 +149,12 @@
           #101012 4px
         );
       box-shadow: 0 0 0 2px #050505;
-      animation: spin 6.5s linear infinite;
+      animation: spin var(--spin-duration) linear infinite;
       animation-play-state: paused;
     }
 
     .vinyl.playing { animation-play-state: running; }
 
-    /* Anneau stroboscopique sur le bord du vinyle */
     .strobe-ring {
       position: absolute;
       inset: 3px;
@@ -410,9 +427,7 @@
       outline: none;
     }
 
-    .search-box::placeholder {
-      color: var(--muted);
-    }
+    .search-box::placeholder { color: var(--muted); }
 
     .search-box:focus {
       border-color: var(--gold);
@@ -471,6 +486,7 @@
     }
 
     .album-tile {
+      position: relative;
       background: rgba(255,255,255,0.04);
       border: 1px solid rgba(255,255,255,0.08);
       border-radius: 14px;
@@ -481,7 +497,7 @@
       text-align: center;
       color: var(--text);
       cursor: pointer;
-      transition: transform 0.15s ease, border-color 0.2s ease;
+      transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
     }
 
     .album-tile:hover {
@@ -489,15 +505,51 @@
       background: rgba(212, 163, 89, 0.12);
     }
 
-    .album-tile img {
+    .album-tile.is-current {
+      border-color: var(--gold);
+      background: rgba(212, 163, 89, 0.18);
+      box-shadow: 0 0 14px rgba(212, 163, 89, 0.25);
+    }
+
+    .album-cover-wrap {
+      position: relative;
       width: 100%;
       aspect-ratio: 1 / 1;
+      margin-bottom: 6px;
+    }
+
+    .album-tile img {
+      width: 100%;
+      height: 100%;
       border-radius: 9px;
       object-fit: cover;
       background: #27272a;
-      margin-bottom: 6px;
       box-shadow: 0 4px 10px rgba(0,0,0,0.45);
     }
+
+    .playing-badge {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      background: rgba(14, 12, 10, 0.85);
+      border: 1px solid var(--gold);
+      border-radius: 99px;
+      padding: 3px 6px;
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 16px;
+    }
+
+    .playing-badge span {
+      width: 2.5px;
+      background: var(--gold);
+      border-radius: 2px;
+      animation: eqBounce 0.7s ease-in-out infinite alternate;
+    }
+
+    .playing-badge span:nth-child(2) { animation-delay: 0.2s; }
+    .playing-badge span:nth-child(3) { animation-delay: 0.4s; }
 
     .album-tile-title {
       font-size: 0.74rem;
@@ -506,6 +558,10 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .album-tile.is-current .album-tile-title {
+      color: #f8dfa8;
     }
 
     .album-tile-artist {
@@ -531,6 +587,11 @@
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
     }
+
+    @keyframes eqBounce {
+      from { height: 3px; }
+      to { height: 10px; }
+    }
   </style>
 </head>
 <body>
@@ -541,7 +602,10 @@
         <span id="powerLed" class="led"></span>
         <span>SL-1200 VINYL</span>
       </div>
-      <span id="clock">--:--</span>
+      <div class="top-meta">
+        <span id="bpmBadge" class="bpm-pill">33 RPM</span>
+        <span id="clock">--:--</span>
+      </div>
     </div>
 
     <div class="platter-stage">
@@ -684,8 +748,11 @@
     let currentDuration = 0;
     let currentProgress = 0;
     let lastCoverUrl = "";
+    let currentTrackId = "";
+    let currentTrackUri = "";
     let currentPlaylistContext = null;
     let currentPlaylistTracks = [];
+    const bpmCache = new Map();
 
     function updateClock() {
       const now = new Date();
@@ -754,6 +821,34 @@
         } catch (_) {}
       };
       img.src = imageUrl;
+    }
+
+    // Ajuste la vitesse de rotation du vinyle selon le BPM
+    async function updateVinylSpeedForTrack(trackId) {
+      if (!trackId) return;
+
+      const applyTempo = (tempo) => {
+        if (!tempo || tempo <= 0) {
+          document.documentElement.style.setProperty("--spin-duration", "6.5s");
+          document.getElementById("bpmBadge").textContent = "33 RPM";
+          return;
+        }
+        const roundedBpm = Math.round(tempo);
+        // 120 BPM correspond à ~6.5s/tour ; borné entre 3.2s (rapide) et 11s (lent)
+        const duration = Math.min(11, Math.max(3.2, 780 / roundedBpm)).toFixed(2);
+        document.documentElement.style.setProperty("--spin-duration", `${duration}s`);
+        document.getElementById("bpmBadge").textContent = `${roundedBpm} BPM`;
+      };
+
+      if (bpmCache.has(trackId)) {
+        applyTempo(bpmCache.get(trackId));
+        return;
+      }
+
+      const resp = await spotifyFetch(`/audio-features/${encodeURIComponent(trackId)}`);
+      const tempo = resp?.ok ? resp.data?.tempo : null;
+      bpmCache.set(trackId, tempo || null);
+      applyTempo(tempo);
     }
 
     function generateRandomString(length) {
@@ -888,10 +983,21 @@
       const state = resp?.data;
       if (!state || !state.item) return;
 
+      const prevUri = currentTrackUri;
       isPlaying = Boolean(state.is_playing);
       shuffleState = Boolean(state.shuffle_state);
       currentDuration = state.item.duration_ms || 0;
       currentProgress = state.progress_ms || 0;
+      currentTrackUri = state.item.uri || "";
+
+      if (state.item.id && state.item.id !== currentTrackId) {
+        currentTrackId = state.item.id;
+        updateVinylSpeedForTrack(currentTrackId);
+      }
+
+      if (prevUri !== currentTrackUri && currentPlaylistContext) {
+        filterPlaylistTracks(document.getElementById("trackSearchInput").value);
+      }
 
       document.getElementById("shuffleBtn").classList.toggle("active", shuffleState);
       document.getElementById("trackTitle").textContent = state.item.name;
@@ -964,16 +1070,23 @@
       tracks.forEach((track) => {
         const coverUrl = track.album?.images?.[0]?.url || "";
         const artistsText = (track.artists || []).map((a) => a.name).join(", ");
+        const isCurrent = Boolean(currentTrackUri && track.uri === currentTrackUri);
+
         const tile = document.createElement("button");
-        tile.className = "album-tile";
+        tile.className = `album-tile${isCurrent ? " is-current" : ""}`;
         tile.innerHTML = `
-          <img src="${coverUrl}" alt="" />
+          <div class="album-cover-wrap">
+            <img src="${coverUrl}" alt="" />
+            ${isCurrent ? '<div class="playing-badge" title="En lecture"><span></span><span></span><span></span></div>' : ""}
+          </div>
           <div class="album-tile-title">${track.name}</div>
           <div class="album-tile-artist">${artistsText}</div>
         `;
         tile.addEventListener("click", async () => {
           const deviceId = await ensureActiveDevice();
           if (!deviceId || !currentPlaylistContext) return;
+          currentTrackUri = track.uri;
+          filterPlaylistTracks(document.getElementById("trackSearchInput").value);
           await startSpotifyPlayback(
             deviceId,
             { context_uri: currentPlaylistContext.uri, offset: { uri: track.uri } },
@@ -986,7 +1099,7 @@
     }
 
     function filterPlaylistTracks(query) {
-      const q = query.trim().toLowerCase();
+      const q = (query || "").trim().toLowerCase();
       if (!q) {
         renderTrackTiles(currentPlaylistTracks);
         return;
