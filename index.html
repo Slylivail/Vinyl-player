@@ -701,7 +701,7 @@
     }
 
     async function spotifyFetch(endpoint, options = {}) {
-      if (!accessToken) return null;
+      if (!accessToken) return { ok: false, status: 0, data: null };
       const res = await fetch(`https://api.spotify.com/v1${endpoint}`, {
         ...options,
         headers: {
@@ -715,17 +715,16 @@
         accessToken = null;
         document.getElementById("powerLed").classList.remove("on");
         document.getElementById("status").textContent = "Session expirée — clique sur Connexion Spotify.";
-        return null;
+        return { ok: false, status: 401, data: null };
       }
-      if (res.status === 204) return {};
-      return res.json().catch(() => ({}));
+      if (res.status === 204) return { ok: true, status: 204, data: {} };
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
     }
 
     async function ensureActiveDevice() {
-      const data = await spotifyFetch("/me/player/devices");
-      if (!data) return null;
-
-      const devices = data.devices || [];
+      const resp = await spotifyFetch("/me/player/devices");
+      const devices = resp?.data?.devices || [];
       if (!devices.length) {
         document.getElementById("status").innerHTML =
           'Aucun appareil Spotify détecté. <a href="spotify://" style="color:#1db954;font-weight:700;">Ouvrir Spotify</a> puis reviens ici.';
@@ -750,36 +749,29 @@
     }
 
     async function startSpotifyPlayback(deviceId, bodyPayload, labelText) {
-      const res = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${deviceId}`, {
+      const resp = await spotifyFetch(`/me/player/play?device_id=${deviceId}`, {
         method: "PUT",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json"
-        },
         body: JSON.stringify(bodyPayload)
       });
 
-      if (res.status === 204 || res.ok) {
+      if (resp?.ok) {
         document.getElementById("status").textContent = labelText;
         setTimeout(syncPlaybackState, 450);
         return;
       }
 
-      let errMsg = `Erreur Spotify (${res.status})`;
-      try {
-        const errJson = await res.json();
-        if (errJson?.error?.message) errMsg = errJson.error.message;
-        if (errJson?.error?.reason === "PREMIUM_REQUIRED") {
-          errMsg = "Spotify Premium requis pour lancer une playlist à distance.";
-        }
-      } catch (_) {}
-
+      let errMsg = `Erreur Spotify (${resp?.status || "?"})`;
+      if (resp?.data?.error?.message) errMsg = resp.data.error.message;
+      if (resp?.data?.error?.reason === "PREMIUM_REQUIRED") {
+        errMsg = "Spotify Premium requis pour lancer un titre à distance.";
+      }
       document.getElementById("status").textContent = errMsg;
     }
 
     async function syncPlaybackState() {
       if (!accessToken) return;
-      const state = await spotifyFetch("/me/player");
+      const resp = await spotifyFetch("/me/player");
+      const state = resp?.data;
       if (!state || !state.item) return;
 
       isPlaying = Boolean(state.is_playing);
@@ -849,24 +841,32 @@
       tracksGrid.style.display = "grid";
       tracksGrid.innerHTML = "<p style='color:var(--muted);font-size:0.8rem;grid-column:1/-1;'>Chargement des pochettes...</p>";
 
-      const data = await spotifyFetch(`/playlists/${playlist.id}/tracks?limit=60`);
-      const items = (data?.items || []).filter((entry) => entry && entry.track && entry.track.uri);
-      tracksGrid.innerHTML = "";
-
-      if (!items.length) {
-        tracksGrid.innerHTML = "<p style='color:var(--muted);font-size:0.8rem;grid-column:1/-1;'>Aucun morceau dans cette playlist.</p>";
+      const resp = await spotifyFetch(`/playlists/${encodeURIComponent(playlist.id)}/tracks?limit=60`);
+      if (!resp?.ok) {
+        const reason = resp?.data?.error?.message || `Code ${resp?.status || "inconnu"}`;
+        tracksGrid.innerHTML = `<p style='color:var(--muted);font-size:0.8rem;grid-column:1/-1;'>Impossible de lire les titres (${reason}).</p>`;
         return;
       }
 
-      items.forEach((entry) => {
-        const track = entry.track;
+      const items = (resp.data?.items || [])
+        .map((entry) => entry?.track || entry?.item)
+        .filter((track) => track && track.uri && track.type !== "episode");
+
+      tracksGrid.innerHTML = "";
+
+      if (!items.length) {
+        tracksGrid.innerHTML = "<p style='color:var(--muted);font-size:0.8rem;grid-column:1/-1;'>Aucun morceau lisible dans cette playlist.</p>";
+        return;
+      }
+
+      items.forEach((track) => {
         const coverUrl = track.album?.images?.[0]?.url || "";
         const tile = document.createElement("button");
         tile.className = "album-tile";
         tile.innerHTML = `
           <img src="${coverUrl}" alt="" />
           <div class="album-tile-title">${track.name}</div>
-          <div class="album-tile-artist">${track.artists.map((a) => a.name).join(", ")}</div>
+          <div class="album-tile-artist">${(track.artists || []).map((a) => a.name).join(", ")}</div>
         `;
         tile.addEventListener("click", async () => {
           const deviceId = await ensureActiveDevice();
@@ -884,10 +884,10 @@
 
     async function loadPlaylists() {
       showPlaylistsView();
-      const data = await spotifyFetch("/me/playlists?limit=30");
+      const resp = await spotifyFetch("/me/playlists?limit=30");
       const grid = document.getElementById("playlistGrid");
       grid.innerHTML = "";
-      const items = data?.items || [];
+      const items = resp?.data?.items || [];
       if (!items.length) {
         grid.innerHTML = "<p style='color:var(--muted);font-size:0.8rem;'>Aucune playlist trouvée.</p>";
         return;
@@ -901,6 +901,7 @@
           <div class="playlist-name">${pl.name}</div>
         `;
         card.addEventListener("click", async () => {
+          openPlaylistTracks(pl);
           const deviceId = await ensureActiveDevice();
           if (deviceId) {
             await startSpotifyPlayback(
@@ -909,7 +910,6 @@
               `Lecture : ${pl.name}`
             );
           }
-          openPlaylistTracks(pl);
         });
         grid.appendChild(card);
       });
